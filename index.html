@@ -103,6 +103,15 @@ main{max-width:1100px;margin:0 auto;padding:18px 16px 80px}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 footer{text-align:center;color:var(--muted);font-size:12px;padding:0 16px 40px}
 footer button{color:var(--accent2);text-decoration:underline}
+
+/* WINDOWS (Owensboro / Gaming) */
+.tabs{margin-bottom:8px}
+.tab{flex:1;padding:11px 14px;border-radius:12px;border:1px solid var(--line);font-size:15px;font-weight:700;color:var(--muted);background:var(--bg2)}
+.tab .c{opacity:.7;margin-left:6px;font-weight:500}
+.tab.on{color:var(--text);border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+body.gaming{--bg:#07060d;--bg2:#100d1c;--card:#151129;--line:rgba(170,150,255,.14);--text:#efeaff;--muted:#9a93b8;--accent:#a44bff;--accent2:#39d4ff}
+body.gaming .chip.on{color:#fff}
+body.gaming .btn.primary{background:linear-gradient(180deg,#b56bff,#7d2cff);color:#fff;box-shadow:0 10px 30px rgba(140,60,255,.35)}
 </style>
 </head>
 <body>
@@ -124,7 +133,10 @@ footer button{color:var(--accent2);text-decoration:underline}
   <div class="scroll-cue">Scroll ↓</div>
 </section>
 
-<div class="bar"><div class="bar-in" id="filters">
+<div class="bar"><div class="bar-in tabs" id="tabs">
+  <button class="tab on" data-w="owensboro">Owensboro<span class="c" id="wOwen"></span></button>
+  <button class="tab" data-w="gaming">🎮 Gaming<span class="c" id="wGame"></span></button>
+</div><div class="bar-in" id="filters">
   <button class="chip on" data-f="all">All<span class="c" id="cAll"></span></button>
   <button class="chip" data-f="todo">Not downloaded<span class="c" id="cTodo"></span></button>
   <button class="chip" data-f="done">Downloaded<span class="c" id="cDone"></span></button>
@@ -174,8 +186,13 @@ let done = new Set();
 try{ done = new Set(JSON.parse(localStorage.getItem(KEY)||'[]')); }catch(e){}
 const save=()=>{ try{ localStorage.setItem(KEY,JSON.stringify([...done])); }catch(e){} };
 const pad=n=>String(n).padStart(2,'0');
-const url=v=>encodeURIComponent(v.file);
+const url=v=>v.file.split('/').map(encodeURIComponent).join('/');
+const base=v=>v.file.split('/').pop();
+const lab=v=>v.label||pad(v.n);
 let filter='all', current=-1;
+let win = location.hash==='#gaming' ? 'gaming' : 'owensboro';
+const inWin=v=>(v.cat||'owensboro')===win;
+let WV = VIDEOS.filter(inWin);
 
 const $=id=>document.getElementById(id);
 const grid=$('grid');
@@ -184,22 +201,34 @@ const toast=(m)=>{const t=$('toast');t.textContent=m;t.classList.add('show');cle
 const checkSvg='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
 
 function renderGrid(){
-  const list=VIDEOS.filter(v=> filter==='all' || (filter==='done')===done.has(v.n));
+  const list=WV.filter(v=> filter==='all' || (filter==='done')===done.has(v.n));
   grid.innerHTML = list.length ? list.map(v=>`
     <button class="card ${done.has(v.n)?'done':''}" data-n="${v.n}">
       <div class="thumb"><img loading="lazy" src="${v.thumb}" alt="">
-        <span class="num">${pad(v.n)}</span>
+        <span class="num">${lab(v)}</span>
         <span class="done-badge">${checkSvg}Saved</span>
         <span class="play"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg></span>
         <div class="meta"><div class="t">${v.title}</div><div class="s">15 sec · ${v.mb} MB</div></div>
       </div>
     </button>`).join('') : `<div class="empty">${filter==='done'?'Nothing downloaded yet.':'All caught up — every video is downloaded. 🎉'}</div>`;
-  const d=done.size, all=VIDEOS.length;
+  const d=WV.filter(v=>done.has(v.n)).length, all=WV.length;
+  $('wOwen').textContent=VIDEOS.filter(v=>(v.cat||'owensboro')==='owensboro').length; $('wGame').textContent=VIDEOS.filter(v=>v.cat==='gaming').length;
   $('cAll').textContent=all; $('cDone').textContent=d; $('cTodo').textContent=all-d;
   $('statTxt').textContent=`${d} / ${all}`;
-  $('ringFg').style.strokeDashoffset = 100.5*(1-d/all);
+  $('ringFg').style.strokeDashoffset = 100.5*(1-(all?d/all:0));
 }
-grid.addEventListener('click',e=>{const c=e.target.closest('.card'); if(c) openSheet(VIDEOS.findIndex(v=>v.n==c.dataset.n));});
+function setWin(w){
+  win=w; WV=VIDEOS.filter(inWin); filter='all';
+  document.body.classList.toggle('gaming',w==='gaming');
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x.dataset.w===w));
+  document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x.dataset.f==='all'));
+  document.querySelector('.eyebrow').textContent = w==='gaming' ? 'GTA VI · Leonida · ThatBlackGuy' : 'Owensboro · Henderson · Kentucky';
+  document.querySelector('h1').innerHTML = w==='gaming' ? 'TBG <span>GAMING</span><br>VAULT' : 'OWENS <span>TIKTOK</span><br>VAULT';
+  history.replaceState(null,'',w==='gaming'?'#gaming':location.pathname);
+  renderGrid(); if(WV.length) Hero.show(VIDEOS.indexOf(WV[0]));
+}
+$('tabs').addEventListener('click',e=>{const t=e.target.closest('.tab'); if(t && t.dataset.w!==win) setWin(t.dataset.w);});
+grid.addEventListener('click',e=>{const c=e.target.closest('.card'); if(c) openSheet(WV.findIndex(v=>v.n==c.dataset.n));});
 $('filters').addEventListener('click',e=>{const c=e.target.closest('.chip'); if(!c)return;
   document.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===c)); filter=c.dataset.f; renderGrid();});
 $('resetBtn').onclick=()=>{ if(confirm('Clear all downloaded marks on this device?')){done.clear();save();renderGrid();} };
@@ -207,26 +236,26 @@ $('resetBtn').onclick=()=>{ if(confirm('Clear all downloaded marks on this devic
 /* ---------- preview sheet ---------- */
 const vid=$('vid'), sheet=$('sheet');
 function paintSheet(){
-  const v=VIDEOS[current], isDone=done.has(v.n);
-  $('sNum').textContent='#'+pad(v.n)+' of '+VIDEOS.length;
+  const v=WV[current], isDone=done.has(v.n);
+  $('sNum').textContent='#'+lab(v)+' of '+WV.length;
   $('sTitle').textContent=v.title;
   $('sCap').textContent=v.caption; $('sScreen').textContent=v.screen; $('sVo').textContent=v.vo;
   $('sStatus').className='status'+(isDone?' done':'');
   $('sStatus').innerHTML=isDone?checkSvg+' Already downloaded':'Not downloaded yet';
-  const dl=$('dlBtn'); dl.href=url(v); dl.setAttribute('download',v.file);
+  const dl=$('dlBtn'); dl.href=url(v); dl.setAttribute('download',base(v));
   dl.className='btn primary'+(isDone?' done':'');
-  dl.innerHTML=(isDone?checkSvg+' Downloaded — get again':'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-5-5m5 5l5-5M5 20h14"/></svg> Download #'+pad(v.n))+` <span style="opacity:.6;font-weight:500">${v.mb} MB</span>`;
+  dl.innerHTML=(isDone?checkSvg+' Downloaded — get again':'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0l-5-5m5 5l5-5M5 20h14"/></svg> Download #'+lab(v))+` <span style="opacity:.6;font-weight:500">${v.mb} MB</span>`;
   $('toggleBtn').textContent=isDone?'Unmark':'Mark as done';
 }
 function openSheet(i){
-  current=i; const v=VIDEOS[i];
+  current=i; const v=WV[i];
   vid.src=url(v); vid.poster=v.thumb;
   paintSheet(); sheet.classList.add('open'); document.body.style.overflow='hidden';
   vid.play().catch(()=>{});
-  Hero.show(i);
+  Hero.show(VIDEOS.indexOf(v));
 }
 function closeSheet(){ sheet.classList.remove('open'); vid.pause(); vid.removeAttribute('src'); vid.load(); document.body.style.overflow=''; }
-function step(d){ openSheet((current+d+VIDEOS.length)%VIDEOS.length); }
+function step(d){ openSheet((current+d+WV.length)%WV.length); }
 sheet.addEventListener('click',e=>{ if(e.target.hasAttribute('data-close')||e.target.closest('.iconbtn[data-close]')) closeSheet(); });
 $('prevBtn').onclick=()=>step(-1); $('nextBtn').onclick=()=>step(1);
 document.addEventListener('keydown',e=>{ if(!sheet.classList.contains('open'))return;
@@ -235,24 +264,24 @@ let tx=null; $('vid').parentElement.addEventListener('touchstart',e=>tx=e.touche
 $('vid').parentElement.addEventListener('touchend',e=>{ if(tx==null)return; const dx=e.changedTouches[0].clientX-tx; if(Math.abs(dx)>70) step(dx<0?1:-1); tx=null; });
 
 function markDone(n){ done.add(n); save(); paintSheet(); renderGrid(); }
-$('dlBtn').addEventListener('click',()=>{ const n=VIDEOS[current].n; setTimeout(()=>{markDone(n); toast('#'+pad(n)+' marked as downloaded');},300); });
-$('toggleBtn').onclick=()=>{ const n=VIDEOS[current].n; done.has(n)?done.delete(n):done.add(n); save(); paintSheet(); renderGrid(); };
+$('dlBtn').addEventListener('click',()=>{ const v=WV[current]; setTimeout(()=>{markDone(v.n); toast('#'+lab(v)+' marked as downloaded');},300); });
+$('toggleBtn').onclick=()=>{ const n=WV[current].n; done.has(n)?done.delete(n):done.add(n); save(); paintSheet(); renderGrid(); };
 
 // Save to Photos (iPhone/Android share sheet)
 const canShareFiles = !!(navigator.canShare && navigator.canShare({files:[new File([''],'t.mp4',{type:'video/mp4'})]}));
 if(!canShareFiles) $('shareBtn').style.display='none', $('toggleBtn').parentElement.style.gridTemplateColumns='1fr';
 $('shareBtn').onclick=async()=>{
-  const v=VIDEOS[current], b=$('shareBtn'); b.textContent='Preparing…'; b.disabled=true;
+  const v=WV[current], b=$('shareBtn'); b.textContent='Preparing…'; b.disabled=true;
   try{
     const blob=await fetch(url(v)).then(r=>r.blob());
-    const file=new File([blob],v.file,{type:'video/mp4'});
+    const file=new File([blob],base(v),{type:'video/mp4'});
     await navigator.share({files:[file]});
-    markDone(v.n); toast('#'+pad(v.n)+' saved & marked');
+    markDone(v.n); toast('#'+lab(v)+' saved & marked');
   }catch(e){ if(e.name!=='AbortError') toast('Could not share — use Download'); }
   b.textContent='Save to Photos'; b.disabled=false;
 };
 document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=async()=>{
-  try{ await navigator.clipboard.writeText(VIDEOS[current][b.dataset.copy]); toast('Copied'); }catch(e){ toast('Copy failed'); }
+  try{ await navigator.clipboard.writeText(WV[current][b.dataset.copy]); toast('Copied'); }catch(e){ toast('Copy failed'); }
 });
 
 /* ---------- three.js hero ---------- */
@@ -404,7 +433,7 @@ const Hero = (()=>{
   return { show(i){ cycleIdx=i; setScreen(main,i); } };
 })();
 
-renderGrid();
+setWin(win);
 </script>
 </body>
 </html>
